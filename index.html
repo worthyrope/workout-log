@@ -1756,6 +1756,10 @@ small{font-size:13px}
 #sheet:has(> #pbody){display:flex;flex-direction:column;overflow:hidden}
 #sheet:has(> #pbody) > #pbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0 -16px;padding:0 16px}
 #sheet:has(> #pbody) > .shead,#sheet:has(> #pbody) > .stick{flex:none}
+/* food lookup keeps a fixed height, so the search bar never moves when the list gets shorter */
+#sheet:has(> #pbody){height:calc(100% - env(safe-area-inset-top) - 30px)}
+/* keyboard size unknown (e.g. inside an embedded viewer): leave room to scroll results above it */
+#modal:not(.kb) #sheet:has(> #pbody):focus-within > #pbody{padding-bottom:50vh}
 </style>
   <div class="sub"><nav>${[['today', 'Today'], ['foods', 'Foods'], ['prep', 'Prep'], ['activity', 'Activity']].map(([k, l]) => `<button data-act="tab" data-tab="${k}">${l}</button>`).join('')}</nav></div>
   <div id="status"></div><main id="main"><p class="mute">Loading your data…</p></main>
