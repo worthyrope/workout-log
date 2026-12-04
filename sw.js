@@ -1,5 +1,5 @@
 // Bump CACHE with each released version so phones pick up the new files.
-const CACHE = 'workoutlog-v0.0.1';
+const CACHE = 'workoutlog-v0.0.2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
