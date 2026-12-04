@@ -1750,6 +1750,8 @@ small{font-size:13px}
 /* keyboard up: sheet fills the visible area above the keyboard */
 #modal.kb{bottom:auto;top:var(--vvt,0);height:var(--vvh,100%);align-items:stretch}
 #modal.kb #sheet{max-height:none;height:calc(100% - 6px);margin-top:6px;padding-bottom:12px;border-radius:20px 20px 0 0}
+/* sheet color continues below the visible area, behind the keyboard, so no gap shows when the list is short */
+#modal.kb::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:100vh;background:var(--sheet)}
 #sheet .stick{position:sticky;top:-14px;z-index:2;background:var(--sheet);margin:0 -16px;padding:4px 16px 6px}
 #sheet .stick .seg{margin-bottom:0}
 /* food lookup: title, ✕ and search stay put; only the results scroll */
