@@ -963,7 +963,7 @@ function dayMicros(n) {
 function vFoods() {
  const seg = UI.foodSeg, tabs = [['mine', 'Foods'], ['presets', 'Presets'], ['recipes', 'Recipes'], ['library', 'USDA']];
  const head = `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${seg === k}" class="${seg === k ? 'on' : ''}" data-act="foodSeg" data-seg="${k}">${l}</button>`).join('')}</div>`;
- if (seg === 'library') { const st = UI.usda || {}; return head + `<form id="usform" class="row"><input id="usq" class="grow" type="search" placeholder="Search USDA FoodData Central" value="${esc(st.q || '')}" style="width:auto"><button class="pri" type="submit">Search</button></form>
+ if (seg === 'library') { const st = UI.usda || {}; return head + `<form id="usform" class="row"><input id="usq" class="grow" type="search" enterkeyhint="search" placeholder="Search USDA FoodData Central" value="${esc(st.q || '')}" style="width:auto"><button class="pri" type="submit">Search</button></form>
   <label style="display:flex;gap:8px;align-items:center"><input id="usbr" type="checkbox" ${st.branded ? 'checked' : ''} style="width:22px;min-height:22px"> Include branded products</label>
   <p class="small mute">Tap a result to save it to Foods with USDA's serving size and full nutrients.</p>
   <div class="card" id="usres">${usdaList(st, 'usdaPick') || '<p class="mute small">Results show here.</p>'}</div>
@@ -1234,8 +1234,9 @@ function addPlan(label, entries) {
 // ---------- food picker (used for logging, presets and recipes) ----------
 function openPicker(mode, opts = {}) {
  UI.sheet = { kind: 'picker', mode, ...opts, q: '', tab: 'foods' };
- openSheet(mode === 'log' ? (opts.grp ? `Add to ${opts.gname}` : `Add to ${SLOTS[opts.slot]}`) : mode === 'plan' ? (opts.repeat ? `Repeating ${SLOTS[opts.slot].toLowerCase()}` : `Plan ${SLOTS[opts.slot].toLowerCase()} · ${DOW[dowOf(opts.date)]}`) : 'Pick a food', `<input id="pq" type="search" placeholder="Search foods" autocomplete="off">
+ openSheet(mode === 'log' ? (opts.grp ? `Add to ${opts.gname}` : `Add to ${SLOTS[opts.slot]}`) : mode === 'plan' ? (opts.repeat ? `Repeating ${SLOTS[opts.slot].toLowerCase()}` : `Plan ${SLOTS[opts.slot].toLowerCase()} · ${DOW[dowOf(opts.date)]}`) : 'Pick a food', `<div class="stick"><input id="pq" type="search" enterkeyhint="search" placeholder="Search foods" autocomplete="off">
  ${mode === 'log' || mode === 'plan' ? `<div class="seg"><button class="on" data-act="ptab" data-t="foods">Foods</button><button data-act="ptab" data-t="presets">Presets</button><button data-act="ptab" data-t="quick">Quick add</button></div>` : ''}
+</div>
  <div id="pbody"></div>`);
  pickerList();
 }
@@ -1470,7 +1471,7 @@ const A = {
  openW(b) { if (window.WL) window.WL.open(b.dataset.id); },
  saveKey() { S.settings.fdcKey = $('#fdckey').value.trim(); saveProfile(); toast('API key saved'); },
  async usdaPick(b) { const h = UI.usda.list[+b.dataset.i]; toast('Saving…'); const f = await usdaToFood(h); toast(`${f.name} saved to My foods`); },
- async usdaInPicker() { const st = UI.sheet; st.usda = { q: st.q, loading: true }; pickerList(); try { st.usda = { q: st.q, list: await usdaSearch(st.q, false) }; } catch (e) { st.usda = { q: st.q, err: usdaErr(e) }; } if (UI.sheet === st) pickerList(); },
+ async usdaInPicker() { const st = UI.sheet; const pq = $('#pq'); if (pq) pq.blur(); const pb = $('#pbody'); if (pb) pb.scrollTop = 0; st.usda = { q: st.q, loading: true }; pickerList(); try { st.usda = { q: st.q, list: await usdaSearch(st.q, false) }; } catch (e) { st.usda = { q: st.q, err: usdaErr(e) }; } if (UI.sheet === st) pickerList(); },
  usdaBack() { UI.sheet.usda = null; pickerList(); },
  async usdaPickLog(b) { const st = UI.sheet, h = st.usda.list[+b.dataset.i]; b.style.opacity = .5; const f = await usdaToFood(h); if (UI.sheet === st) { st.usda = null; amountStep(f); } },
  saveMps() { const v = num($('#mps').value); if (!(v > 0)) return toast('Enter minutes per set.'); S.settings.minPerSet = v; S.settings.wInt = +$('#wint').value; saveProfile(); toast('Saved'); },
@@ -1513,7 +1514,7 @@ onRoot('change', e => { if (e.target.id === 'fbasis') basisToggle(); if (e.targe
 onRoot('submit', e => {
  e.preventDefault();
  if (e.target.id === 'usform') {
-  const q = $('#usq').value.trim(), branded = $('#usbr').checked; if (!q) return;
+  const q = $('#usq').value.trim(), branded = $('#usbr').checked; if (!q) return; $('#usq').blur();
   UI.usda = { q, branded, loading: true }; $('#usres').innerHTML = usdaList(UI.usda, 'usdaPick');
   usdaSearch(q, branded).then(list => { UI.usda = { q, branded, list }; }, e => { UI.usda = { q, branded, err: usdaErr(e) }; }).then(() => { const el = $('#usres'); if (el) el.innerHTML = usdaList(UI.usda, 'usdaPick'); });
   return;
@@ -1571,6 +1572,34 @@ const swEnd = () => {
  else { li.classList.remove('open'); r.style.transform = ''; }
 };
 onRoot('pointerup', swEnd); onRoot('pointercancel', swEnd);
+// When the keyboard is up, the sheet fills the space above it (search at the top, results scroll
+// under it) and the focused field is scrolled into view. Page fields get the same check.
+const kbUp = () => { const vv = window.visualViewport; return !!vv && document.documentElement.clientHeight - vv.height > 150; };
+function kbFit() {
+ if (!ROOT) return; const m = $('#modal'); if (!m) return; const vv = window.visualViewport, up = kbUp() && m.classList.contains('open');
+ m.classList.toggle('kb', up);
+ if (up) { m.style.setProperty('--vvt', vv.offsetTop + 'px'); m.style.setProperty('--vvh', vv.height + 'px'); }
+}
+function kbReveal(el) {
+ if (!el || !kbUp()) return; const r = el.getBoundingClientRect(), sh = el.closest('#pbody') || el.closest('#sheet');
+ if (sh) {
+  const s = sh.getBoundingClientRect(), st = sh.querySelector('.stick'), top = s.top + (st && !st.contains(el) ? st.offsetHeight : 0) + 8;
+  if (r.bottom > s.bottom - 12) sh.scrollTop += r.bottom - s.bottom + 40; else if (r.top < top) sh.scrollTop -= top - r.top;
+ } else {
+  const vv = window.visualViewport, bot = vv.offsetTop + vv.height - 16;
+  if (r.bottom > bot) window.scrollBy(0, r.bottom - bot + 40); else if (r.top < vv.offsetTop + 60) window.scrollBy(0, r.top - vv.offsetTop - 60);
+ }
+}
+const kbField = el => el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select');
+onRoot('focusin', e => { if (!kbField(e.target)) return; [50, 200, 400, 700].forEach(ms => setTimeout(() => { kbFit(); if (ROOT.activeElement === e.target) kbReveal(e.target); }, ms)); });
+onRoot('focusout', () => setTimeout(kbFit, 350));
+onRoot('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pq') { e.preventDefault(); e.target.blur(); } });
+let kbHooked = false;
+function kbHook() {
+ if (kbHooked || !window.visualViewport) return; kbHooked = true;
+ const f = () => { kbFit(); const a = ROOT && ROOT.activeElement; if (kbField(a)) kbReveal(a); };
+ visualViewport.addEventListener('resize', f); visualViewport.addEventListener('scroll', kbFit);
+}
 let host = null, loaded = null;
 function init() {
  if (!host) {
@@ -1718,11 +1747,21 @@ small{font-size:13px}
 .list li.gsub .nm b{font-weight:500}
 .list li.gadd{border-top:0;padding:0 0 6px 14px;box-shadow:inset 3px 0 0 var(--ac)}
 .list li.gadd button{min-height:34px;padding:0 4px;font-size:15px}
+/* keyboard up: sheet fills the visible area above the keyboard */
+#modal.kb{bottom:auto;top:var(--vvt,0);height:var(--vvh,100%);align-items:stretch}
+#modal.kb #sheet{max-height:none;height:calc(100% - 6px);margin-top:6px;padding-bottom:12px;border-radius:20px 20px 0 0}
+#sheet .stick{position:sticky;top:-14px;z-index:2;background:var(--sheet);margin:0 -16px;padding:4px 16px 6px}
+#sheet .stick .seg{margin-bottom:0}
+/* food lookup: title, ✕ and search stay put; only the results scroll */
+#sheet:has(> #pbody){display:flex;flex-direction:column;overflow:hidden}
+#sheet:has(> #pbody) > #pbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0 -16px;padding:0 16px}
+#sheet:has(> #pbody) > .shead,#sheet:has(> #pbody) > .stick{flex:none}
 </style>
   <div class="sub"><nav>${[['today', 'Today'], ['foods', 'Foods'], ['prep', 'Prep'], ['activity', 'Activity']].map(([k, l]) => `<button data-act="tab" data-tab="${k}">${l}</button>`).join('')}</nav></div>
   <div id="status"></div><main id="main"><p class="mute">Loading your data…</p></main>
   <div id="modal"><div id="sheet" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div>`;
   for (const [t, f] of _ev) ROOT.addEventListener(t, f);
+  kbHook();
   ROOT.addEventListener('click', e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
  }
  if (!loaded) loaded = load().catch(e => { $('#main').innerHTML = `<div class="note warn">Could not load data. ${esc(e && e.message)}</div>`; });
