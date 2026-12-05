@@ -390,6 +390,8 @@ textarea.impt{min-height:260px;background:var(--card2);border-radius:14px;paddin
 .blegend{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-top:10px}
 .blegend i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#3a3a3c 0,#3a3a3c 6%,rgb(31,77,85) 6%,#6ff1ff)}
 .bcap{margin-top:10px;font-size:16px;text-align:center}
+.bmode{display:flex;justify-content:center;margin:10px 0 4px}
+.bnote{font-size:12px;text-align:center;margin-top:4px}
 .bcap.muted{color:var(--muted);font-size:14px}
 .bms{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
 .bigc{width:100%;height:auto;display:block;margin-top:6px}
@@ -630,6 +632,9 @@ const NUT = [
  ['zn','Zinc','mg','more'],['cre','Creatine','g','more']
 ];
 const DV = { vitd: 20, ca: 1300, fe: 18, k: 4700 };
+// gap report: FDA Daily Values (adults); sodium is a limit, not a target
+const MICRO = [['vitd','Vitamin D',20],['ca','Calcium',1300],['fe','Iron',18],['k','Potassium',4700],['vita','Vitamin A',900],['vitc','Vitamin C',90],['vite','Vitamin E',15],['vitk','Vitamin K',120],['b6','Vitamin B6',1.7],['b12','Vitamin B12',2.4],['fol','Folate',400],['mg','Magnesium',420],['zn','Zinc',11]];
+const NA_LIMIT = 2300, GAP_PCT = 70;
 const REQ = ['kcal','p','c','f'];
 const scaleN = (n, k) => { const o = {}; for (const key in n) if (n[key] != null) o[key] = n[key] * k; return o; };
 const addN = (a, b) => { const o = { ...a }; for (const key in b) if (b[key] != null) o[key] = (o[key] || 0) + b[key]; return o; };
@@ -936,7 +941,9 @@ function vToday() {
  return `${dateBar()}
  ${backup ? `<div class="note warn">Data is saved on this device only. <button class="ghost" data-act="dataSheet">Back up diet data</button></div>` : ''}
  <section class="panel" aria-label="Day summary">
-  <div class="row"><div class="grow"><div class="small mute">Calories remaining</div><div class="big ${left < 0 ? 'over' : ''}">${r0(left).toLocaleString()}</div></div>
+  ${sumHead(UI.sumView === 'micro' ? 'Micronutrients' : 'Calories remaining')}
+  ${UI.sumView === 'micro' ? microPanel(d, n) + '</section>' : ''}${UI.sumView === 'micro' ? '' : `
+  <div class="row"><div class="grow"><div class="big ${left < 0 ? 'over' : ''}">${r0(left).toLocaleString()}</div></div>
   <div class="num small"><div>Target <b>${T.kcal.toLocaleString()}</b></div><div>Eaten <b>${r0(n.kcal || 0).toLocaleString()}</b></div><div class="mute">${T.basis === 'formula' ? 'Calculated estimate' : 'From check-in'}</div></div></div>
   <div class="rule"></div>
   ${mrow('Calories', n.kcal || 0, T.kcal, 'var(--ink)', '')}
@@ -946,17 +953,39 @@ function vToday() {
   ${mrow('Fiber', n.fib || 0, T.fib, 'var(--fib)', 'g')}
   <div class="thin"></div>
   <div class="small"><b>Burn ≈ ${r0(B.total).toLocaleString()} kcal</b> · ${exLabel}<br><span class="mute">Resting ×1.2 ${r0(B.base)} + steps ${r0(B.steps)} + exercise ${r0(B.ex)}${B.wk || B.ac ? ` (workouts ${r0(B.wk)}, activities ${r0(B.ac)})` : ''}. Net: ${r0((n.kcal || 0) - B.total) > 0 ? '+' : ''}${r0((n.kcal || 0) - B.total)} kcal</span></div>
- </section>
+ </section>`}
  ${SLOTS.map((s, i) => { const items = day ? day.food.filter(e => e.slot === i) : []; const k = items.reduce((a, e) => a + (e.n.kcal || 0), 0);
   return `<div class="card slot"><h3><span>${s}</span><span class="num small">${r0(k)} kcal</span></h3>
   <ul class="list">${slotRows(items, i)}${plannedRows(UI.date, i)}${!items.length && !pendingFor(UI.date, i).length ? '<li class="small mute">Nothing logged</li>' : ''}</ul>
-  <div class="row" style="margin-top:6px"><button data-act="addFood" data-slot="${i}">+ Add food</button>${items.length ? `<button class="ghost" data-act="saveSlotPreset" data-slot="${i}">Save as preset</button>` : ''}</div></div>`; }).join('')}
- ${dayMicros(n)}`;
+  <div class="row" style="margin-top:6px"><button data-act="addFood" data-slot="${i}">+ Add food</button>${items.length ? `<button class="ghost" data-act="saveSlotPreset" data-slot="${i}">Save as preset</button>` : ''}</div></div>`; }).join('')}`;
 }
-function dayMicros(n) {
- const keys = ['na', 'vitd', 'ca', 'fe', 'k', 'cre'].filter(k => n[k] != null);
- if (!keys.length) return '';
- return `<div class="card"><h3>Other nutrients logged today</h3><table>${keys.map(k => { const d = NUT.find(x => x[0] === k); return `<tr><td>${d[1]}</td><td class="num">${r1(n[k])} ${d[2]}</td></tr>`; }).join('')}</table><p class="small mute">Totals only include foods with these values entered. Full micronutrient report comes in release 5.</p></div>`;
+const sumHead = lab => `<div class="phead"><span class="small mute">${lab}</span><div class="vseg" role="group" aria-label="Summary view">${[['macro', 'Macros'], ['micro', 'Micros']].map(([k, l]) => `<button class="${(UI.sumView || 'macro') === k ? 'on' : ''}" aria-pressed="${(UI.sumView || 'macro') === k}" data-act="sumView" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+// 7-day average of each micronutrient over days that have a value for it
+function microWeek(d) {
+ const out = {};
+ for (const [k] of MICRO) { let s = 0, c = 0; for (let i = 0; i < 7; i++) { const t = dayTotals(addDays(d, -i))[k]; if (t != null) { s += t; c++; } } out[k] = c ? { avg: s / c, days: c } : null; }
+ return out;
+}
+function microPanel(d, n) {
+ const day = S.days[d], items = day ? day.food : [], withM = items.filter(e => MICRO.some(([k]) => e.n[k] != null)).length;
+ const wk = microWeek(d), gaps = MICRO.filter(([k, , dv]) => wk[k] && wk[k].avg / dv * 100 < GAP_PCT).sort((a, b) => wk[a[0]].avg / a[2] - wk[b[0]].avg / b[2]);
+ const anyWk = MICRO.some(([k]) => wk[k]);
+ const fmt = v => v >= 100 ? r0(v).toLocaleString() : v >= 10 ? String(r0(v)) : String(r1(v));
+ const row = ([k, lab, dv]) => { const v = n[k], low = gaps.some(g => g[0] === k), pct = v != null ? r0(v / dv * 100) : null, u = NUT.find(x => x[0] === k)[2].replace(' DFE', '');
+  return `<div class="mrow mi"><span class="${low ? 'over' : ''}">${lab}</span><div class="bar"><i style="width:${Math.min(100, pct || 0)}%;background:var(--ac)"></i></div><span class="num">${v != null ? `${fmt(v)} ${u} · <b>${pct}%</b>` : '<span class="mute">—</span>'}</span></div>`; };
+ const na = n.na, naRow = `<div class="mrow mi"><span>Sodium</span>${bar(na || 0, NA_LIMIT, 'var(--ac)')}<span class="num">${na != null ? `${r0(na).toLocaleString()} / ${NA_LIMIT.toLocaleString()} mg` : '<span class="mute">—</span>'}</span></div>`;
+ return `<div class="gapsum small">${!anyWk ? '<span class="mute">No micronutrient values logged in the last 7 days.</span>'
+   : gaps.length ? `<b>Low over 7 days</b> <span class="mute">(avg under ${GAP_PCT}% of daily value)</span><br>${gaps.map(([k, lab, dv]) => `<span class="over">${lab} ${r0(wk[k].avg / dv * 100)}%</span>`).join(' · ')}`
+   : `<b class="good">No gaps over 7 days</b> <span class="mute">(every average ≥ ${GAP_PCT}% of daily value)</span>`}</div>
+  <div class="rule"></div>
+  <div class="small mute" style="margin-bottom:2px">Today · % of daily value</div>
+  ${MICRO.map(row).join('')}
+  <div class="thin"></div>
+  <div class="small mute" style="margin-bottom:2px">Limit</div>
+  ${naRow}
+  ${n.cre != null ? `<div class="mrow mi"><span>Creatine</span><span></span><span class="num">${r1(n.cre)} g</span></div>` : ''}
+  <div class="thin"></div>
+  <div class="small mute">${items.length ? `${withM} of ${items.length} food${items.length > 1 ? 's' : ''} today list${withM === 1 ? 's' : ''} vitamins or minerals. ` : ''}Totals and averages only count foods with values entered; starter foods have macros only.</div>`;
 }
 
 // ---------- foods tab ----------
@@ -1335,6 +1364,7 @@ function editorSync() { const o = UI.edit.obj; const n = $('#ename'); if (n) o.n
 // ================= actions =================
 const A = {
  tab(b) { const t = b.dataset.tab; if ((t === 'settings' || t === 'weight') && window.WL) return window.WL.tab(t === 'settings' ? 'profile' : 'stats', t === 'weight' ? 'weight' : null); UI.pdraft = null; UI.tab = t; UI.dtab = t; UI.ci = UI.tab === 'weight' ? UI.ci : null; render(); scrollTo(0, 0); },
+ sumView(b) { UI.sumView = b.dataset.v; render(); },
  day(b) { const n = +b.dataset.n; UI.date = n === 0 ? todayStr() : addDays(UI.date, n); if (UI.date > todayStr()) UI.date = todayStr(); render(); },
  close() { if (UI.sheet && UI.sheet.mode === 'item' && UI.edit) editorSheet(); else closeSheet(); },
  confirmYes() { const fn = UI.sheet && UI.sheet.confirm; closeSheet(); if (fn) fn(); },
@@ -1578,13 +1608,14 @@ const kbUp = () => { const vv = window.visualViewport; return !!vv && document.d
 function kbFit() {
  if (!ROOT) return; const m = $('#modal'); if (!m) return; const vv = window.visualViewport, up = kbUp() && m.classList.contains('open');
  m.classList.toggle('kb', up);
- if (up) { m.style.setProperty('--vvt', vv.offsetTop + 'px'); m.style.setProperty('--vvh', vv.height + 'px'); }
+ if (up) { m.style.setProperty('--vvt', vv.offsetTop + 'px'); m.style.setProperty('--kbh', Math.max(0, document.documentElement.clientHeight - vv.offsetTop - vv.height) + 'px'); }
 }
 function kbReveal(el) {
  if (!el || !kbUp()) return; const r = el.getBoundingClientRect(), sh = el.closest('#pbody') || el.closest('#sheet');
  if (sh) {
   const s = sh.getBoundingClientRect(), st = sh.querySelector('.stick'), top = s.top + (st && !st.contains(el) ? st.offsetHeight : 0) + 8;
-  if (r.bottom > s.bottom - 12) sh.scrollTop += r.bottom - s.bottom + 40; else if (r.top < top) sh.scrollTop -= top - r.top;
+  const vb = Math.min(s.bottom, window.visualViewport.offsetTop + window.visualViewport.height);
+  if (r.bottom > vb - 12) sh.scrollTop += r.bottom - vb + 40; else if (r.top < top) sh.scrollTop -= top - r.top;
  } else {
   const vv = window.visualViewport, bot = vv.offsetTop + vv.height - 16;
   if (r.bottom > bot) window.scrollBy(0, r.bottom - bot + 40); else if (r.top < vv.offsetTop + 60) window.scrollBy(0, r.top - vv.offsetTop - 60);
@@ -1632,6 +1663,13 @@ h3{font-size:18px;margin:4px 0 8px;font-weight:700}
 .bar{height:10px;background:var(--card2);border-radius:5px;overflow:hidden}
 .bar>i{display:block;height:100%;border-radius:5px}
 .mrow{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.mrow.mi{grid-template-columns:6.4em minmax(0,1fr) 8.8em;margin:7px 0}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 6px}
+.vseg{display:flex;flex:none;background:#141416;border:1px solid #2c2c2e;border-radius:16px;padding:2px}
+.vseg button{min-height:0;padding:5px 10px;border-radius:13px;font-size:13px;font-weight:500;color:var(--mute);background:transparent;white-space:nowrap;transition:background-color .46s cubic-bezier(.32,.72,0,1),color .38s}
+.vseg button.on{background:var(--card2);color:var(--ac)}
+.vseg button:active{opacity:.45}
+.gapsum{line-height:1.5}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 button{font:600 16px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--card2);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
 button.pri{background:var(--ac);color:var(--acd)}
@@ -1690,7 +1728,7 @@ tr:first-child td,tr:first-child th{border-top:0}
 .mets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
 .mini{font-weight:500;margin:0;font-size:12px;color:var(--mute)}.mini input{margin-top:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:520px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}.mrow{grid-template-columns:4.8em minmax(0,1fr) auto;gap:8px}nav button{font-size:14px}}
+@media(max-width:520px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}.mrow{grid-template-columns:4.8em minmax(0,1fr) auto;gap:8px}.mrow.mi{grid-template-columns:6.2em minmax(0,1fr) 8.8em}nav button{font-size:14px}}
 #sheet .seg button.on{background:var(--ac);color:var(--acd)}
 [hidden]{display:none!important}
 /* profile-style rows, same as the workout Profile tab */
@@ -1748,8 +1786,9 @@ small{font-size:13px}
 .list li.gadd{border-top:0;padding:0 0 6px 14px;box-shadow:inset 3px 0 0 var(--ac)}
 .list li.gadd button{min-height:34px;padding:0 4px;font-size:15px}
 /* keyboard up: sheet fills the visible area above the keyboard */
-#modal.kb{bottom:auto;top:var(--vvt,0);height:var(--vvh,100%);align-items:stretch}
-#modal.kb #sheet{max-height:none;height:calc(100% - 6px);margin-top:6px;padding-bottom:12px;border-radius:20px 20px 0 0}
+/* the sheet runs down behind the keyboard (no gap); its bottom padding keeps content above the keyboard */
+#modal.kb{bottom:0;top:var(--vvt,0);height:auto;align-items:stretch}
+#modal.kb #sheet{max-height:none;height:calc(100% - 6px);margin-top:6px;padding-bottom:calc(var(--kbh,0px) + 12px);border-radius:20px 20px 0 0}
 #sheet .stick{position:sticky;top:-14px;z-index:2;background:var(--sheet);margin:0 -16px;padding:4px 16px 6px}
 #sheet .stick .seg{margin-bottom:0}
 /* food lookup: title, ✕ and search stay put; only the results scroll */
@@ -2472,20 +2511,35 @@ function regionsFor(name){
   return [...new Set(out)];
 }
 function weekStart(off){ const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - d.getDay() - 7 * off); return d; }
-function bodyWeek(off){
-  const a = weekStart(off), b = new Date(a); b.setDate(b.getDate() + 7);
-  const R = {}, M = {};
-  S.workouts.filter(w => w.start >= a.getTime() && w.start < b.getTime()).forEach(w => w.items.forEach(it => {
+// per region (R*) and per muscle (M*): sets (primary 1, secondary 0.5), volume (same weighting), failures (primary only)
+function bodyTally(ws){
+  const o = {R:{}, M:{}, RV:{}, MV:{}, RF:{}, MF:{}}, add = (x, k, v) => { if (v) x[k] = (x[k] || 0) + v; };
+  ws.forEach(w => w.items.forEach(it => {
     const ex = exById(it.exId); if (!ex) return;
-    const n = it.sets.filter(s => s.type !== 'warmup' && hasNums(s)).length; if (!n) return;
+    const sets = it.sets.filter(s => s.type !== 'warmup' && hasNums(s)), n = sets.length; if (!n) return;
+    const fi = isoF(ex, it), v = sets.reduce((a, s) => a + [s, ...(s.drops || [])].reduce((b, q) => b + (+q.w || 0) * fi * (+q.r || 0), 0), 0);
+    const nf = sets.filter(s => s.f || (s.drops || []).some(d => d.f)).length;
     const f = {};  // best factor per region for this exercise, so one set isn't counted twice in one region
     [[ex.prim, 1], [ex.sec, .5]].forEach(([list, k]) => (list || []).forEach(m => {
-      M[m] = (M[m] || 0) + n * k;
+      add(o.M, m, n * k); add(o.MV, m, v * k); if (k === 1) add(o.MF, m, nf);
       regionsFor(m).forEach(r => f[r] = Math.max(f[r] || 0, k));
     }));
-    Object.entries(f).forEach(([r, k]) => R[r] = (R[r] || 0) + n * k);
+    Object.entries(f).forEach(([r, k]) => { add(o.R, r, n * k); add(o.RV, r, v * k); if (k === 1) add(o.RF, r, nf); });
   }));
-  return {a, b, R, M};
+  return o;
+}
+function bodyWeek(off){
+  const a = weekStart(off), b = new Date(a); b.setDate(b.getDate() + 7);
+  return {a, b, ...bodyTally(S.workouts.filter(w => w.start >= a.getTime() && w.start < b.getTime()))};
+}
+// each region's / muscle's highest and lowest weekly volume across all weeks it was trained (heat basis for Volume mode)
+function bodyBest(){
+  const by = {}, best = {R:{}, M:{}, Rlo:{}, Mlo:{}};
+  S.workouts.forEach(w => { const d = new Date(w.start); d.setHours(0,0,0,0); d.setDate(d.getDate() - d.getDay()); (by[d.getTime()] = by[d.getTime()] || []).push(w); });
+  Object.values(by).forEach(ws => { const x = bodyTally(ws);
+    for (const r in x.RV) { best.R[r] = Math.max(best.R[r] || 0, x.RV[r]); best.Rlo[r] = Math.min(best.Rlo[r] ?? Infinity, x.RV[r]); }
+    for (const m in x.MV) { best.M[m] = Math.max(best.M[m] || 0, x.MV[m]); best.Mlo[m] = Math.min(best.Mlo[m] ?? Infinity, x.MV[m]); } });
+  return best;
 }
 const HEAT_ONE = [[0,[31,77,85]],[1,[111,241,255]]];
 const HEAT_MULTI = [[0,[43,89,195]],[.25,[34,184,207]],[.5,[81,207,102]],[.75,[252,196,25]],[1,[255,69,58]]];
@@ -2493,23 +2547,37 @@ const heatStops = () => S.settings.heatMulti ? HEAT_MULTI : HEAT_ONE;
 const heat = t => { const st = heatStops(); let k = 1; while (k < st.length - 1 && t > st[k][0]) k++; const [t0, c0] = st[k-1], [t1, c1] = st[k], u = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 0; return `rgb(${c0.map((v,j) => Math.round(v + (c1[j] - v) * u)).join(',')})`; };
 const heatGrad = () => `linear-gradient(90deg,#3a3a3c 0,#3a3a3c 6%,${heatStops().map(([t, c]) => `rgb(${c.join(',')}) ${Math.round(6 + t * 94)}%`).join(',')})`;
 function bodyCard(){
-  const off = ui.bw || 0, {a, b, R, M} = bodyWeek(off), extra = S.muscles.filter(m => !regionsFor(m).length), top = Math.max(10, ...Object.values(R), ...extra.map(m => M[m] || 0));
+  const off = ui.bw || 0, W = bodyWeek(off), {a, b} = W, extra = S.muscles.filter(m => !regionsFor(m).length), u = S.settings.w;
+  const mode = S.settings.bodyMode || 'sets', best = mode === 'volume' ? bodyBest() : null;
+  const RX = mode === 'volume' ? W.RV : mode === 'failure' ? W.RF : W.R, MX = mode === 'volume' ? W.MV : mode === 'failure' ? W.MF : W.M;
+  const top = mode === 'failure' ? Math.max(1, ...Object.values(RX), ...extra.map(m => MX[m] || 0)) : Math.max(10, ...Object.values(RX), ...extra.map(m => MX[m] || 0));
+  // Volume: this week placed between that muscle's lowest (0) and highest (1) week; Sets / Failure: against the top muscle this week
+  const lvl = (v, hi, lo) => !v ? null : mode === 'volume' ? (hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : 1) : Math.min(1, v / top);
+  const col = (v, hi, lo) => { const l = lvl(v, hi, lo); return l == null ? '#3a3a3c' : heat(l); };
   const end = new Date(b); end.setDate(end.getDate() - 1);
   const f = d => d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-  const fill = r => r === 'head' || r === 'knees' ? '#2a2a2c' : R[r] ? heat(Math.min(1, R[r] / top)) : '#3a3a3c';
+  const fill = r => r === 'head' || r === 'knees' ? '#2a2a2c' : col(RX[r], best && best.R[r], best && best.Rlo[r]);
   const fig = (list, label) => `<div class="bfig"><svg viewBox="-2 -2 104 224">${list.map(([r, pts]) => `<polygon points="${pts}" fill="${fill(r)}" class="${ui.breg === r ? 'sel' : ''}" ${REGION_NAMES[r] ? `data-a="bodyTap" data-r="${r}"` : ''}/>`).join('')}</svg><span>${label}</span></div>`;
-  let cap = `<div class="bcap muted">Tap a muscle for details</div>`;
+  const pl = (n, w) => `${fmtN(n)} ${w}${fmtN(n) === '1' ? '' : 's'}`;
+  const val = v => mode === 'volume' ? `${fmtN(Math.round(v || 0))} ${u}` : mode === 'failure' ? pl(v || 0, 'set') + ' to failure' : pl(v || 0, 'set');
+  const chipVal = v => mode === 'volume' ? `${fmtN(Math.round(v || 0))} ${u}` : fmtN(v || 0);
+  let cap = `<div class="bcap muted">Tap a muscle for ${mode === 'volume' ? 'its volume' : mode === 'failure' ? 'its failure count' : 'details'}</div>`;
   if (ui.breg && REGION_NAMES[ui.breg]){
-    const ms = S.muscles.filter(m => regionsFor(m).includes(ui.breg)), wk = bodyWeek(off).M;
-    cap = `<div class="bcap"><b>${REGION_NAMES[ui.breg]}</b> · ${fmtN(R[ui.breg] || 0)} set${fmtN(R[ui.breg] || 0) === '1' ? '' : 's'}
-      ${ms.length ? `<div class="bms">${ms.map(m => `<button class="chip" data-a="musDetail" data-m="${esc(m)}">${esc(m)} · ${fmtN(wk[m] || 0)}</button>`).join('')}</div>` : '<div class="muted" style="font-size:13px;margin-top:4px">None of your muscles map here.</div>'}</div>`;
+    const ms = S.muscles.filter(m => regionsFor(m).includes(ui.breg)), v = RX[ui.breg] || 0;
+    cap = `<div class="bcap"><b>${REGION_NAMES[ui.breg]}</b> · ${val(v)}
+      ${mode === 'volume' && best.R[ui.breg] ? `<div class="muted" style="font-size:13px;margin-top:2px">Lowest week ${fmtN(Math.round(best.Rlo[ui.breg]))} ${u} · highest ${fmtN(Math.round(best.R[ui.breg]))} ${u}</div>` : ''}
+      ${ms.length ? `<div class="bms">${ms.map(m => `<button class="chip" data-a="musDetail" data-m="${esc(m)}">${esc(m)} · ${chipVal(MX[m])}</button>`).join('')}</div>` : '<div class="muted" style="font-size:13px;margin-top:4px">None of your muscles map here.</div>'}</div>`;
   }
+  const legend = mode === 'volume' ? `<span>Least</span><i style="background:${heatGrad()}"></i><span>Most</span>`
+    : `<span>0</span><i style="background:${heatGrad()}"></i><span>${mode === 'failure' ? pl(top, 'failure') : (top > 10 ? fmtN(top) : '10+') + ' sets'}</span>`;
   return `<div class="card bcard">
     <div class="bhead"><button class="circ" data-a="bodyWk" data-d="1" aria-label="Previous week">${I.left}</button>
       <div class="bt"><b>${off === 0 ? 'This week' : off === 1 ? 'Last week' : `${off} weeks ago`}</b><span>${f(a)} – ${f(end)}</span></div>
       <button class="circ" data-a="bodyWk" data-d="-1" aria-label="Next week" ${off === 0 ? 'disabled' : ''}>${I.right}</button></div>
-    <div class="bfigs">${fig(BODY.front, 'Front')}${fig(BODY.back, 'Back')}${extra.length ? `<div class="bxtra">${extra.map(m => `<button class="bx" data-a="musDetail" data-m="${esc(m)}"><i style="background:${M[m] ? heat(Math.min(1, M[m] / top)) : '#3a3a3c'}"></i><span>${esc(m)}</span></button>`).join('')}</div>` : ''}</div>
-    <div class="blegend"><span>0</span><i style="background:${heatGrad()}"></i><span>${top > 10 ? fmtN(top) : '10+'} sets</span></div>
+    <div class="bmode"><div class="vseg" role="group" aria-label="Heat map shows">${[['sets','Sets'],['volume','Volume'],['failure','Failure']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}" data-a="bodyMode" data-v="${k}">${l}</button>`).join('')}</div></div>
+    <div class="bfigs">${fig(BODY.front, 'Front')}${fig(BODY.back, 'Back')}${extra.length ? `<div class="bxtra">${extra.map(m => `<button class="bx" data-a="musDetail" data-m="${esc(m)}"><i style="background:${col(MX[m], best && best.M[m], best && best.Mlo[m])}"></i><span>${esc(m)}</span></button>`).join('')}</div>` : ''}</div>
+    <div class="blegend">${legend}</div>
+    ${mode === 'volume' ? `<div class="bnote muted">Each muscle compared with its own other weeks</div>` : ''}
     <button class="hsw" data-a="heatMode"><span>Multicolor heat map</span><span class="sw ${S.settings.heatMulti ? 'on' : ''}"></span></button>
     ${cap}</div>`;
 }
@@ -4262,6 +4330,7 @@ const A = {
   heatMode(){ S.settings.heatMulti = !S.settings.heatMulti; save(); render(); },
   bodyWk(d){ ui.bw = Math.max(0, (ui.bw || 0) + +d.d); render(); },
   bodyTap(d){ ui.breg = ui.breg === d.r ? null : d.r; render(); },
+  bodyMode(d){ S.settings.bodyMode = d.v; save(); render(); },
   musStats(){ ui.anim = null; ui.sheet = {type:'musStats'}; renderSheet(); },
   musDetail(d){ ui.anim = 'push'; ui.sheet = {type:'musDetail', m:d.m, back:ui.sheet}; renderSheet(); },
   musEdit(){ ui.anim = 'push'; ui.sheet = {type:'muscles', back:ui.sheet}; renderSheet(); },
