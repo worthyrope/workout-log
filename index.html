@@ -4604,7 +4604,7 @@ window.WL = { get S(){ return S; }, exById, setEmpty, open(id){ if (S.acts.some(
   mergeActTypes(list){ let n = 0; for (const t of list) if (t && t.name && !S.actTypes.some(x => x.id === t.id || x.name.toLowerCase() === t.name.toLowerCase())){ S.actTypes.push({id:t.id, name:t.name, met:t.met.slice(0, 3), dist:false}); n++; } if (n) save(); },
   dietReady(){ if ((ui.screen === 'home' && !ui.sheet) || ui.screen === 'activity') render(); }, tab(t, seg){ if (seg) ui.statSeg = seg; ui.screen = 'home'; ui.tab = t; ui.edit = false; ui.sheet = null; render(); scrollTo(0,0); } };
 window.DietApp?.init();
-if (S.active){ ui.screen = 'workout'; ui.wid = S.active; }
+// the app always opens on the Log home screen; an unfinished workout stays in the list to reopen
 // offline support when installed as a home screen app
 if ('serviceWorker' in navigator && !inFrame && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
